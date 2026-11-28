@@ -128,6 +128,13 @@ kbd { font-family: var(--sans); border: 1px solid var(--line); border-bottom-wid
 .primary { background: var(--accent); color: #fff; border: 0; padding: 9px 18px; border-radius: 8px; font-weight: 600; }
 .err { color: var(--rec); font-size: 13px; }
 .help { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 0 0 8px; }
+.links { display: grid; gap: 6px; margin: 8px 0 12px; }
+.linkrow { display: grid; grid-template-columns: minmax(170px, auto) 1fr auto; gap: 12px; align-items: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px 6px 12px; }
+.linkrow span { color: var(--muted); font-size: 13px; }
+.howto { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.howto summary { cursor: pointer; font-weight: 600; }
+.howto ol { margin: 10px 0 12px; padding-left: 20px; line-height: 1.6; }
 .sec { font-size: 17px; margin: 0 0 4px; }
 section { display: grid; gap: 0; }
 .keys { display: grid; gap: 14px; margin: 10px 0 14px; }
@@ -356,7 +363,8 @@ async function openSettings() {
       <section><h2 class="sec">Recording</h2>
       <div class="field"><label for="hotkey">Shortcut</label>
         <p class="help">Modifiers ctrl, alt, cmd, shift plus one letter. Example: ctrl+alt+r</p>
-        <input id="hotkey" type="text" spellcheck="false" value="${esc(settings.hotkey)}"></div>
+        <input id="hotkey" type="text" spellcheck="false" value="${esc(settings.hotkey)}">
+        <p class="help" id="hkStatus" style="margin-top:6px">${hotkeyStatus(settings.hotkey_status)}</p></div>
       <div class="field" style="margin-top:16px"><label for="notes">Notes folder</label>
         <input id="notes" type="text" spellcheck="false" value="${esc(settings.notes_dir)}"></div>
       <div class="field" style="margin-top:16px"><label for="context">Words to spell correctly</label>
@@ -364,6 +372,27 @@ async function openSettings() {
         <textarea id="context">${esc(settings.context)}</textarea></div>
       <div class="field chk" style="margin-top:16px"><input id="keep" type="checkbox" ${settings.keep_audio ? "checked" : ""}>
         <label for="keep" style="font-weight:400">Keep recordings after notes are written (needed to play them back here)</label></div></section>
+
+      <section><h2 class="sec">Start recording from anywhere</h2>
+        <p class="help">These links start or stop Notetaker from Apple’s Shortcuts app, Siri, Raycast, Alfred or a Stream Deck.
+          Shortcuts can give a link its own keyboard shortcut, handled by macOS itself.</p>
+        <div class="links">
+          ${[["notetaker://toggle", "Start or stop recording"], ["notetaker://start", "Start recording"],
+             ["notetaker://stop", "Stop recording"], ["notetaker://open", "Open Notetaker"]].map(([u, l]) =>
+            `<div class="linkrow"><code>${u}</code><span>${l}</span><button class="btn" data-copy="${u}">Copy</button></div>`).join("")}
+        </div>
+        <details class="howto"><summary>Set up a keyboard shortcut with the Shortcuts app</summary>
+          <ol>
+            <li>Open the Shortcuts app and click <strong>+</strong> to make a new shortcut.</li>
+            <li>Search the actions on the right for <strong>Open URLs</strong> and drag it in.</li>
+            <li>Click the URL field and paste <code>notetaker://toggle</code>.</li>
+            <li>Name the shortcut at the top, for example <strong>Notetaker</strong>.</li>
+            <li>Click the <strong>ⓘ</strong> button on the right, then <strong>Add Keyboard Shortcut</strong>, and press the keys you want.</li>
+            <li>Test it: press your keys and watch for 🔴 in the menu bar. Say “Hey Siri, Notetaker” to use it with Siri.</li>
+          </ol>
+          <button class="btn" data-copy="notetaker://toggle">Copy link</button>
+          <button class="btn" id="openShortcuts">Open the Shortcuts app</button>
+        </details></section>
 
       <section><h2 class="sec">Storage</h2>
         <p class="help">${settings.meeting_count} meeting${settings.meeting_count === 1 ? "" : "s"}; recordings use ${settings.audio_mb} MB.
@@ -383,6 +412,21 @@ async function openSettings() {
     </div></div>`;
   history.replaceState(null, "", "#settings");
   warnOrder();
+  if (settings.hotkey_status === "starting") setTimeout(refreshHotkeyStatus, 1200);
+}
+
+function hotkeyStatus(st) {
+  if (st === "ok") return "✓ Working. Press it anywhere to start or stop recording.";
+  if (st === "taken") return `<span class="err">Another app already uses this shortcut. Try a different one, for example ctrl+alt+n, and save.</span>`;
+  if (st === "backup") return `<span class="err">To work, this needs Notetaker switched on under Input Monitoring.</span>
+      <button class="btn" id="openPrivacy">Open Input Monitoring settings</button>`;
+  if (st === "failed") return `<span class="err">The shortcut couldn’t be set up. Use the Record button, and send the log (Show log).</span>`;
+  return "Setting up…";
+}
+
+async function refreshHotkeyStatus() {
+  const s2 = await api("/api/settings");
+  if ($("#hkStatus")) $("#hkStatus").innerHTML = hotkeyStatus(s2.hotkey_status);
 }
 
 function hasKey(id) { return !!settings[id + "_key"] || !!($(`#${id}_in`) && $(`#${id}_in`).value.trim()); }
@@ -424,6 +468,7 @@ async function saveSettings(extra = {}) {
   if (!r.ok) { $("#err").textContent = r.error; return; }
   toast(extra.removed ? `${extra.removed} key removed` : extra.added ? `Backup ${extra.added} key added` : "Settings saved");
   await openSettings();
+  setTimeout(refreshHotkeyStatus, 1200);   // the shortcut is re-registered a moment later
   if (typed) checkKeys();
   loadList();
 }
@@ -521,6 +566,12 @@ $("#main").addEventListener("click", async e => {
     if (confirm(`Remove the saved ${k.name} key from this Mac?`)) saveSettings({ [kid + "_remove"]: true, removed: k.name });
   }
   if (e.target.id === "check") checkKeys();
+  if (e.target.dataset.copy) {
+    try { await navigator.clipboard.writeText(e.target.dataset.copy); toast("Link copied"); }
+    catch (err) { toast("Select the link and press ⌘C"); }
+  }
+  if (e.target.id === "openShortcuts") api("/api/open-shortcuts", { method: "POST" });
+  if (e.target.id === "openPrivacy") api("/api/open-privacy", { method: "POST" });
   if (e.target.id === "log") api("/api/open-log", { method: "POST" });
   if (e.target.id === "copy") {
     await navigator.clipboard.writeText(`${current.title}\n${current.when}\n\n${current.notes}`);

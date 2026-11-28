@@ -30,11 +30,24 @@ You can delete the build folder afterwards; the app in Applications is all you n
 
 **Meetings window** (🎙 → Show meetings): every meeting by day, search across notes and
 transcripts, notes / transcript tabs, playback, and a Record button. **Settings** is at the bottom left.
-It opens as its own window if Chrome, Edge or Brave is installed; otherwise in your browser.
-It runs only on your Mac (127.0.0.1).
+It opens in Notetaker's own window (no browser needed), with a Dock icon while it's open.
+Everything runs only on your Mac.
 
 Each note has: summary, key points, decisions, action items (owner/due date), numbers & dates
 mentioned (EMD, deadlines, NIT numbers), open questions, and the full transcript.
+
+## Start recording from anywhere (links)
+`notetaker://toggle`, `notetaker://start`, `notetaker://stop`, `notetaker://open`.
+Use them in Apple's Shortcuts app (with its own keyboard shortcut), Siri, Raycast, Alfred or a Stream Deck.
+Step-by-step guide: Settings → Start recording from anywhere.
+
+## Deleting and auto-delete
+Open a meeting → **Delete recording** (keeps notes) or **Delete meeting**. Settings → **Storage** can
+remove old recordings or whole meetings automatically. Everything goes to the Trash, so it can be restored.
+
+## Backup keys
+Settings → API keys → paste a second key → **Add as backup**. When a key reaches its free limit,
+Notetaker switches to the next key, then to the next service, by itself.
 
 ## Where things are
 - Notes: `~/Documents/Meeting Notes` (Markdown files, plus recordings in `audio/`)

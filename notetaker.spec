@@ -6,7 +6,7 @@ a = Analysis(
     pathex=["."],
     datas=[("meetings.html", ".")],
     hiddenimports=[
-        "ui_server", "native_window", "WebKit",
+        "ui_server", "native_window", "hotkey_mac", "url_links", "WebKit",
         "pynput.keyboard._darwin", "pynput.mouse._darwin", "pynput._util.darwin",
         "AppKit", "Foundation", "Quartz", "objc",
     ],
@@ -32,7 +32,9 @@ app = BUNDLE(
         "CFBundleName": "Notetaker",
         "CFBundleDisplayName": "Notetaker",
         "CFBundleShortVersionString": "1.0.0",
-        "LSUIElement": True,                    # menu-bar app: no Dock icon
+        "LSUIElement": True,
+        "CFBundleURLTypes": [{"CFBundleURLName": "in.notetaker.app",
+                              "CFBundleURLSchemes": ["notetaker"]}],   # notetaker://toggle etc.                    # menu-bar app: no Dock icon
         "LSMinimumSystemVersion": "11.0",
         "NSHighResolutionCapable": True,
         "NSMicrophoneUsageDescription":
