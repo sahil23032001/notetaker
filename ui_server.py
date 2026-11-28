@@ -153,6 +153,8 @@ class UIServer:
                             "focus": focus,
                             "recording": a.rec is not None,
                             "elapsed": int(time.time() - a.rec.started) if a.rec else 0,
+                            "level": round(min(1.0, (a.rec.level * 12) ** 0.5), 3) if a.rec else 0,
+                            "silent": bool(a.rec and time.time() - a.rec.started > 5 and a.rec.peak < 0.0005),
                             "busy": a.busy,
                             "status": a.status,
                             "hotkey": a.hk_label,
@@ -182,6 +184,19 @@ class UIServer:
                     if os.path.exists(log):
                         subprocess.Popen(["open", "-R", log])
                     return self._json({"ok": True})
+                if u.path == "/api/closed":   # the window was closed
+                    server.last_poll = 0.0
+                    return self._json({"ok": True})
+                if u.path.startswith("/api/delete/"):
+                    p = self._note_path(u.path[len("/api/delete/"):])
+                    if not p:
+                        return self._json({"ok": False, "error": "Meeting not found"}, 404)
+                    what = parse_qs(u.query).get("what", ["all"])[0]
+                    try:
+                        server.app.delete_meeting(p, recording_only=(what == "audio"))
+                        return self._json({"ok": True})
+                    except Exception as e:
+                        return self._json({"ok": False, "error": str(e)}, 500)
                 if u.path == "/api/toggle":
                     server.app.request_toggle()
                     return self._json({"ok": True})
@@ -237,17 +252,28 @@ class UIServer:
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
     def window_open(self):
-        return time.time() - self.last_poll < 4
+        # Browsers slow timers in background windows to about once a minute,
+        # so a window counts as open until it hasn't checked in for 75 s or says it closed.
+        return time.time() - self.last_poll < 75
 
-    def open_window(self, view=""):
-        """Open as its own app-style window in Chrome/Edge/Brave if installed, else default browser."""
-        url = self.url + ("#" + quote(view) if view else "")
-        if self.window_open() and view:
-            self.app.focus_meeting = view   # the open window switches to it
-            return
+    def _browser(self):
         for app in ("Google Chrome", "Microsoft Edge", "Brave Browser"):
             if Path(f"/Applications/{app}.app").exists():
-                subprocess.Popen(["open", "-na", app, "--args", f"--app={url}",
-                                  "--window-size=1180,780"])
-                return
-        subprocess.Popen(["open", url])
+                return app
+        return None
+
+    def open_window(self, view=""):
+        """Show the Meetings window: reuse the open one, or open a new app-style window."""
+        browser = self._browser()
+        if self.window_open():
+            self.app.focus_meeting = view or "home"   # the open window switches / comes forward
+            if browser:
+                subprocess.Popen(["open", "-a", browser])
+            return
+        self.last_poll = time.time()   # don't open twice if asked again straight away
+        url = self.url + ("#" + quote(view) if view else "")
+        if browser:
+            subprocess.Popen(["open", "-na", browser, "--args", f"--app={url}",
+                              "--window-size=1180,780"])
+        else:
+            subprocess.Popen(["open", url])
