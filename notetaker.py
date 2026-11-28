@@ -32,6 +32,18 @@ from pynput import keyboard
 
 from ui_server import UIServer
 
+try:  # permission-free system shortcut; falls back to watching keys (needs Input Monitoring)
+    from hotkey_mac import CarbonHotkey
+except Exception as _e:  # pragma: no cover
+    CarbonHotkey = None
+    print("System shortcut unavailable:", _e)
+
+try:  # notetaker:// links (for the Shortcuts app, Siri, Raycast…)
+    import url_links
+except Exception as _e:  # pragma: no cover
+    url_links = None
+    print("notetaker:// links unavailable:", _e)
+
 try:  # Notetaker's own window; falls back to a browser window if WebKit isn't available
     from native_window import NativeWindow
 except Exception as _e:  # pragma: no cover
@@ -780,13 +792,21 @@ class NotetakerApp(rumps.App):
         self.ui = UIServer(self, int(self.cfg["UI_PORT"] or 8765))
         self.timer = rumps.Timer(self.tick, 0.5)
         self.timer.start()
-        self.hotkey_listener = start_hotkey(self.cfg["HOTKEY"], self.request_toggle)
+        self.hotkey_listener = None
+        self.carbon = None
+        self.hotkey_status = "starting"
+        self.hotkey_change = self.cfg["HOTKEY"]   # registered on the first tick (main thread)
 
         if not (self.cfg["GROQ_API_KEY"] or self.cfg["OPENAI_API_KEY"]):
             self.request_window("settings")  # first run: ask for keys
         elif not launched_at_login():
             self.request_window("")          # opened by you: show the home page
         threading.Thread(target=self._cleanup_loop, daemon=True).start()
+        if url_links is not None:
+            try:
+                url_links.install(self.handle_link)   # before run(), so a link that launches us still works
+            except Exception as e:
+                print("Could not set up notetaker:// links:", e)
 
     # ---- settings (called from the meetings window)
     def settings_view(self):
@@ -816,6 +836,7 @@ class NotetakerApp(rumps.App):
             "hotkey": self.cfg["HOTKEY"],
             "notes_dir": self.cfg["NOTES_DIR"],
             "keep_audio": self.cfg["KEEP_AUDIO"].lower() in ("yes", "true", "1"),
+            "hotkey_status": self.hotkey_status,
             "context": self.cfg["CONTEXT"],
             "config_path": str(CONFIG_PATH),
             "log_path": str(LOG_PATH) if FROZEN else str(APP_DIR / "notetaker.log"),
@@ -869,8 +890,7 @@ class NotetakerApp(rumps.App):
         _model_cache.clear()
         self.notes_dir = Path(os.path.expanduser(nd))
         if hk != old_hotkey:
-            self.hotkey_listener.stop()
-            self.hotkey_listener = start_hotkey(hk, self.request_toggle)
+            self.hotkey_change = hk   # re-registered on the main thread
             self.hk_label = hotkey_label(hk)
             self.labels_dirty = True
         threading.Thread(target=self.auto_cleanup, daemon=True).start()
@@ -973,6 +993,9 @@ class NotetakerApp(rumps.App):
         if self.reopen_requested:
             self.reopen_requested = False
             self.show_meetings()
+        if self.hotkey_change:
+            spec, self.hotkey_change = self.hotkey_change, None
+            self._register_hotkey(spec)
         if self.window_request is not None:
             view, self.window_request = self.window_request, None
             self._show_window(view)
@@ -1090,6 +1113,56 @@ class NotetakerApp(rumps.App):
 
     def show_settings(self, _=None):
         self.request_window("settings")
+
+    # ---- notetaker:// links
+    def handle_link(self, url):
+        action = url.split("://", 1)[-1].strip("/").split("?")[0].lower()
+        print("Link:", action)
+        if action in ("toggle", "record", ""):
+            self.request_toggle()
+        elif action == "start":
+            if self.rec is None:
+                self.request_toggle()
+        elif action == "stop":
+            if self.rec is not None:
+                self.request_toggle()
+        elif action in ("open", "show", "home"):
+            self.request_window("")
+        elif action == "settings":
+            self.request_window("settings")
+
+    # ---- the shortcut
+    def _register_hotkey(self, spec):
+        if self.carbon:
+            self.carbon.unregister()
+        if self.hotkey_listener:
+            self.hotkey_listener.stop()
+            self.hotkey_listener = None
+        problem = "not available"
+        if CarbonHotkey is not None:
+            try:
+                if self.carbon is None:
+                    self.carbon = CarbonHotkey(self.request_toggle)
+                problem = self.carbon.register(spec, MAC_KEYCODES)
+            except Exception as e:
+                problem = str(e)
+            if problem is None:
+                self.hotkey_status = "ok"
+                print(f"Shortcut {spec} is active")
+                return
+            if problem == "taken":
+                self.hotkey_status = "taken"
+                print(f"Shortcut {spec} is already used by another app")
+                notify("Notetaker", f"{hotkey_label(spec)} is used by another app. Pick another shortcut in Settings.")
+                return
+        # backup: watch key presses (needs Input Monitoring permission)
+        try:
+            self.hotkey_listener = start_hotkey(spec, self.request_toggle)
+            self.hotkey_status = "backup"
+            print(f"Shortcut {spec} in backup mode ({problem}); needs Input Monitoring")
+        except Exception as e:
+            self.hotkey_status = "failed"
+            print("Shortcut failed:", e)
 
     # ---- the Meetings window
     def request_window(self, view=""):
