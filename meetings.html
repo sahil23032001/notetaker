@@ -49,6 +49,15 @@ aside { background: var(--side); border-right: 1px solid var(--line);
 #rec.on .sub { color: var(--rec); font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 600; }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { #rec.on .dot { animation: none; } }
+.spacer { flex: 1; }
+.btn.danger { color: var(--rec); }
+.btn.danger:hover { border-color: var(--rec); }
+.pending.ready { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--ink);
+  border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.pending.ready .btn { margin-left: auto; padding: 3px 10px; }
+.meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: -4px; }
+.meter span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
+.pending.warn { border-style: solid; border-color: var(--rec); color: var(--rec); background: var(--rec-soft); }
 #search { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--surface); color: var(--ink); font: inherit; }
 #list { overflow-y: auto; flex: 1; padding: 0 8px 16px; }
@@ -118,6 +127,7 @@ kbd { font-family: var(--sans); border: 1px solid var(--line); border-bottom-wid
 @media (prefers-color-scheme: dark) { .badge.good { background: #1F3A2A; color: #8FD3A6; } }
 .primary { background: var(--accent); color: #fff; border: 0; padding: 9px 18px; border-radius: 8px; font-weight: 600; }
 .err { color: var(--rec); font-size: 13px; }
+.help { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 0 0 8px; }
 .sec { font-size: 17px; margin: 0 0 4px; }
 section { display: grid; gap: 0; }
 .keys { display: grid; gap: 14px; margin: 10px 0 14px; }
@@ -149,6 +159,7 @@ section { display: grid; gap: 0; }
 <aside>
   <div class="top">
     <button id="rec" aria-live="polite"><span class="dot"></span><span class="lbl">Start recording</span><span class="sub"></span></button>
+    <div id="meter" class="meter" hidden><span></span></div>
     <input id="search" type="search" placeholder="Search meetings, names, EMD, NIT no…" aria-label="Search meetings">
   </div>
   <div id="pending"></div>
@@ -228,11 +239,15 @@ function renderList() {
 async function loadList() {
   const q = $("#search").value.trim();
   meetings = await api("/api/meetings?q=" + encodeURIComponent(q));
+  const y = $("#list").scrollTop;
   renderList();
+  $("#list").scrollTop = y;
   if (!selected && meetings.length && !q && !location.hash) open(meetings[0].id);
 }
 
-async function open(id) {
+async function open(id, force = false) {
+  if (id === selected && current && current.id === id && !force && location.hash !== "#settings") return;
+  if (readyNote && readyNote.id === id) readyNote = null;
   selected = id; renderList();
   $("#settingsBtn").classList.remove("sel");
   history.replaceState(null, "", "#" + encodeURIComponent(id));
@@ -247,6 +262,9 @@ async function open(id) {
       <button class="btn" id="copy">Copy notes</button>
       <button class="btn" id="reveal">Show in Finder</button>
       <button class="btn" id="openfile">Open file</button>
+      <span class="spacer"></span>
+      ${m.audio ? `<button class="btn danger" id="delAudio">Delete recording</button>` : ""}
+      <button class="btn danger" id="delMeeting">Delete meeting</button>
     </div>
     ${audio}
     <div class="tabs" role="tablist">
@@ -274,13 +292,13 @@ function showTab(which) {
 
 const KEYS = [
   { id: "groq", name: "Groq", free: true, use: "Turns recordings into text. Can also write notes.",
-    where: "console.groq.com → API Keys → Create API Key", prefix: "gsk_" },
+    where: "console.groq.com → API Keys → Create API Key", prefixes: ["gsk_"] },
   { id: "gemini", name: "Google Gemini", free: true, use: "Writes the meeting notes.",
-    where: "aistudio.google.com → Get API key → Create API key", prefix: "AIza" },
+    where: "aistudio.google.com → Get API key → Create API key", prefixes: ["AQ.", "AIza"] },
   { id: "openai", name: "OpenAI", free: false, use: "Optional. Turns recordings into text or writes notes.",
-    where: "platform.openai.com → API keys → Create new secret key", prefix: "sk-" },
+    where: "platform.openai.com → API keys → Create new secret key", prefixes: ["sk-"] },
   { id: "claude", name: "Claude (Anthropic)", free: false, use: "Optional. Writes the meeting notes.",
-    where: "platform.claude.com → Settings → API keys → Create key", prefix: "sk-ant-" },
+    where: "platform.claude.com → Settings → API keys → Create key", prefixes: ["sk-ant-"] },
 ];
 const NOTE_WRITERS = [
   ["gemini,groq,claude,openai", "Gemini, then Groq if Gemini is unavailable"],
@@ -292,17 +310,20 @@ const TRANSCRIBERS = [["groq,openai", "Groq, then OpenAI if Groq is unavailable"
 let settings = {};
 
 function keyRow(k) {
-  const saved = settings[k.id + "_key"];
+  const saved = settings[k.id + "_key"], count = settings[k.id + "_count"] || 0;
   return `<div class="keyrow" data-key="${k.id}">
     <div class="keyhead"><span class="keyname">${k.name}</span>
       <span class="badge ${k.free ? "" : "paid"}">${k.free ? "free" : "paid"}</span>
-      <span class="badge st" id="${k.id}_st">${saved ? "saved " + esc(saved) : "not added"}</span></div>
+      <span class="badge st" id="${k.id}_st">${count > 1 ? count + " keys saved" : saved ? "saved " + esc(saved) : "not added"}</span></div>
     <p class="help">${k.use} Get it at ${k.where}.</p>
+    ${count ? `<p class="help keylist">Saved: ${esc(saved)}. ${count > 1 ? "Used in this order; when one reaches its limit the next is used automatically."
+        : "Save replaces it; Add as backup keeps it and adds another key to use when this one’s limit is reached."}</p>` : ""}
     <div class="row">
       <input id="${k.id}_in" type="password" autocomplete="off" spellcheck="false"
-        placeholder="${saved ? "Paste a new key to replace the saved one" : "Paste your " + k.name + " key"}">
+        placeholder="${saved ? "Paste a key" : "Paste your " + k.name + " key"}">
       <button class="btn" data-act="show" data-key="${k.id}">Show</button>
-      ${saved ? `<button class="btn" data-act="remove" data-key="${k.id}">Remove</button>` : ""}
+      ${saved ? `<button class="btn" data-act="add" data-key="${k.id}" title="Keep the saved key and add this one as a backup">Add as backup</button>
+                 <button class="btn" data-act="remove" data-key="${k.id}">Remove${count > 1 ? " all" : ""}</button>` : ""}
     </div>
     <p class="err" id="${k.id}_warn"></p></div>`;
 }
@@ -339,10 +360,21 @@ async function openSettings() {
       <div class="field" style="margin-top:16px"><label for="notes">Notes folder</label>
         <input id="notes" type="text" spellcheck="false" value="${esc(settings.notes_dir)}"></div>
       <div class="field" style="margin-top:16px"><label for="context">Words to spell correctly</label>
-        <p class="help">Names, places and terms that come up in your meetings. This helps the transcription.</p>
+        <p class="help">Names and terms that come up in your meetings, separated by commas. Just the words, no sentences.</p>
         <textarea id="context">${esc(settings.context)}</textarea></div>
       <div class="field chk" style="margin-top:16px"><input id="keep" type="checkbox" ${settings.keep_audio ? "checked" : ""}>
         <label for="keep" style="font-weight:400">Keep recordings after notes are written (needed to play them back here)</label></div></section>
+
+      <section><h2 class="sec">Storage</h2>
+        <p class="help">${settings.meeting_count} meeting${settings.meeting_count === 1 ? "" : "s"}; recordings use ${settings.audio_mb} MB.
+          Old items are moved to the Trash, so you can still restore them until the Trash is emptied.</p>
+      <div class="field"><label for="autoAudio">Delete recordings older than</label>
+        <p class="help">The notes and transcript are kept.</p>
+        <select id="autoAudio">${opts([["0", "Never"], ["7", "7 days"], ["30", "30 days"], ["90", "90 days"]], String(settings.auto_delete_audio_days))}</select></div>
+      <div class="field" style="margin-top:16px"><label for="autoNotes">Delete whole meetings older than</label>
+        <p class="help">Notes, transcript and recording.</p>
+        <select id="autoNotes">${opts([["0", "Never"], ["30", "30 days"], ["90", "90 days"], ["180", "6 months"], ["365", "1 year"]], String(settings.auto_delete_notes_days))}</select>
+        <p class="err" id="auto_warn"></p></div></section>
 
       <div class="row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <button class="primary" id="save">Save settings</button>
@@ -368,7 +400,7 @@ async function checkKeys() {
   const r = await api("/api/check-keys", { method: "POST" });
   for (const k of KEYS) {
     const el = $(`#${k.id}_st`), v = r[k.id];
-    el.textContent = v === "ok" ? "working" : v === "missing" ? "not added" : v;
+    el.textContent = r[k.id + "_detail"] || (v === "ok" ? "working" : v === "missing" ? "not added" : v);
     el.className = "badge st " + (v === "ok" ? "good" : v === "missing" ? "" : "bad");
   }
 }
@@ -378,14 +410,19 @@ async function saveSettings(extra = {}) {
   const body = {
     summary_order: $("#order").value, transcribe_order: $("#torder").value,
     hotkey: $("#hotkey").value, notes_dir: $("#notes").value, context: $("#context").value,
-    keep_audio: $("#keep").checked, ...extra,
+    keep_audio: $("#keep").checked,
+    auto_delete_audio_days: $("#autoAudio").value, auto_delete_notes_days: $("#autoNotes").value, ...extra,
   };
   let typed = false;
   for (const k of KEYS) { const v = $(`#${k.id}_in`).value.trim(); if (v) { body[k.id + "_key"] = v; typed = true; } }
+  const oldA = Number(settings.auto_delete_audio_days), oldN = Number(settings.auto_delete_notes_days);
+  const newA = Number(body.auto_delete_audio_days), newN = Number(body.auto_delete_notes_days);
+  if (((newA && (!oldA || newA < oldA)) || (newN && (!oldN || newN < oldN))) && !extra.removed && !extra.added &&
+      !confirm("Items older than the new limits will be moved to the Trash now. Continue?")) return;
   const r = await fetch("/api/settings", { method: "POST", headers: { "X-Token": T, "Content-Type": "application/json" },
     body: JSON.stringify(body) }).then(r => r.json());
   if (!r.ok) { $("#err").textContent = r.error; return; }
-  toast(extra.removed ? `${extra.removed} key removed` : "Settings saved");
+  toast(extra.removed ? `${extra.removed} key removed` : extra.added ? `Backup ${extra.added} key added` : "Settings saved");
   await openSettings();
   if (typed) checkKeys();
   loadList();
@@ -396,30 +433,63 @@ function toast(msg) {
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 1600);
 }
 
+let lastPending = "", readyNote = null;
+function setPending(html) {            // only touch the page when something actually changed
+  if (html !== lastPending) { $("#pending").innerHTML = html; lastPending = html; }
+}
+
+function busyHere() {                   // is the person in the middle of something?
+  const a = document.querySelector("audio");
+  const typing = document.activeElement && document.activeElement.matches("input, textarea, select");
+  return location.hash === "#settings" || typing || (a && !a.paused);
+}
+
+async function handleFocus(target) {
+  window.focus();
+  if (target === "home") { if (!selected && location.hash !== "#settings" && meetings.length) open(meetings[0].id); return; }
+  if (target === "settings") { openSettings(); return; }
+  await loadList();
+  if (busyHere()) {                      // don't pull them away: offer the new notes instead
+    const m = meetings.find(x => x.id === target);
+    readyNote = { id: target, title: m ? m.title : "New meeting" };
+    toast("New meeting notes are ready");
+  } else {
+    open(target, true);
+  }
+}
+
 async function poll() {
   try {
     const s = await api("/api/status");
     hotkey = s.hotkey || hotkey;
-    if (s.focus) {
-      if (s.focus === "settings") openSettings();
-      else { await loadList(); open(s.focus); }
-      window.focus();
-    }
+    if (s.focus) handleFocus(s.focus);
     const b = $("#rec");
     b.classList.toggle("on", s.recording);
     b.querySelector(".lbl").textContent = s.recording ? "Stop recording" : "Start recording";
     b.querySelector(".sub").textContent = s.recording
       ? `${String(Math.floor(s.elapsed / 60)).padStart(2, "0")}:${String(s.elapsed % 60).padStart(2, "0")}`
       : hotkey;
-    $("#pending").innerHTML = s.busy ? `<div class="pending">Writing notes for your last meeting. ${esc(s.status)}</div>` : "";
-    if (lastBusy && !s.busy) { await loadList(); toast("New meeting notes are ready"); }
+    $("#meter").hidden = !s.recording;
+    $("#meter span").style.width = Math.round((s.level || 0) * 100) + "%";
+    setPending(
+      (s.silent ? `<div class="pending warn">Notetaker isn’t hearing anything. Turn on Notetaker in System Settings → Privacy & Security → Microphone, then quit and reopen it.</div>` : "") +
+      (s.busy ? `<div class="pending">Writing notes for your last meeting. ${esc(s.status)}</div>` : "") +
+      (readyNote ? `<div class="pending ready">New notes are ready: <strong>${esc(readyNote.title)}</strong>
+          <button class="btn" id="openReady">Open</button></div>` : ""));
+    if (lastBusy && !s.busy) await loadList();
     lastBusy = s.busy;
   } catch (e) {
-    $("#pending").innerHTML = `<div class="pending">Notetaker isn’t running. Start it with start.command, then reload this window.</div>`;
+    setPending(`<div class="pending warn">Notetaker isn’t running. Open Notetaker from Applications, then press ⌘R in this window.</div>`);
   }
 }
 
 $("#settingsBtn").onclick = openSettings;
+$("#pending").addEventListener("click", e => {
+  if (e.target.id === "openReady" && readyNote) { const id = readyNote.id; readyNote = null; open(id, true); }
+});
+// tell Notetaker when this window closes, so it opens a fresh one next time
+window.addEventListener("pagehide", () => navigator.sendBeacon(`/api/closed?t=${encodeURIComponent(T)}`));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 $("#rec").onclick = async () => { await api("/api/toggle", { method: "POST" }); setTimeout(poll, 700); };
 $("#list").onclick = e => { const b = e.target.closest(".item"); if (b) open(b.dataset.id); };
 let st; $("#search").oninput = () => { clearTimeout(st); st = setTimeout(loadList, 200); };
@@ -427,8 +497,8 @@ $("#main").addEventListener("input", e => {
   const m = e.target.id && e.target.id.match(/^(\w+)_in$/);
   if (m) {
     const k = KEYS.find(x => x.id === m[1]), v = e.target.value.trim().replace(/^.*?=/, "");
-    $(`#${k.id}_warn`).textContent = v && !v.startsWith(k.prefix)
-      ? `${k.name} keys usually start with “${k.prefix}”. Check you copied the right key.` : "";
+    $(`#${k.id}_warn`).textContent = v && !k.prefixes.some(p => v.startsWith(p))
+      ? `${k.name} keys usually start with ${k.prefixes.map(p => "“" + p + "”").join(" or ")}. Check you copied the right key.` : "";
   }
   if ($("#order")) warnOrder();
 });
@@ -441,6 +511,11 @@ $("#main").addEventListener("click", async e => {
     const inp = $(`#${kid}_in`); inp.type = inp.type === "password" ? "text" : "password";
     e.target.textContent = inp.type === "password" ? "Show" : "Hide";
   }
+  if (act === "add") {
+    const k = KEYS.find(x => x.id === kid);
+    if (!$(`#${kid}_in`).value.trim()) { $(`#${kid}_warn`).textContent = "Paste the backup key in the box first."; return; }
+    saveSettings({ [kid + "_add"]: true, added: k.name });
+  }
   if (act === "remove") {
     const k = KEYS.find(x => x.id === kid);
     if (confirm(`Remove the saved ${k.name} key from this Mac?`)) saveSettings({ [kid + "_remove"]: true, removed: k.name });
@@ -450,6 +525,26 @@ $("#main").addEventListener("click", async e => {
   if (e.target.id === "copy") {
     await navigator.clipboard.writeText(`${current.title}\n${current.when}\n\n${current.notes}`);
     toast("Notes copied");
+  }
+  if (e.target.id === "delAudio" || e.target.id === "delMeeting") {
+    const all = e.target.id === "delMeeting";
+    const msg = all
+      ? `Move “${current.title}” (notes and recording) to the Trash?`
+      : `Move the recording of “${current.title}” to the Trash? The notes and transcript stay.`;
+    if (!confirm(msg)) return;
+    const r = await api(`/api/delete/${encodeURIComponent(current.id)}?what=${all ? "all" : "audio"}`, { method: "POST" });
+    if (!r.ok) { toast(r.error || "Couldn’t delete"); return; }
+    toast(all ? "Meeting moved to the Trash" : "Recording moved to the Trash");
+    const idx = meetings.findIndex(x => x.id === current.id);
+    if (all) {
+      selected = null; current = null;
+      await loadList();
+      const next = meetings[Math.min(idx, meetings.length - 1)];
+      if (next) open(next.id, true);
+      else { $("#main").innerHTML = `<div class="blank"><div><strong>No meetings yet</strong>Press <kbd>${hotkey}</kbd> to record one.</div></div>`; history.replaceState(null, "", "#"); }
+    } else {
+      open(current.id, true);
+    }
   }
   if (e.target.id === "reveal") api("/api/reveal/" + encodeURIComponent(current.id), { method: "POST" });
   if (e.target.id === "openfile") api("/api/open/" + encodeURIComponent(current.id), { method: "POST" });
