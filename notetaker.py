@@ -24,12 +24,19 @@ from pathlib import Path
 
 import numpy as np
 import requests
+from urllib.parse import quote
 import rumps
 import sounddevice as sd
 import soundfile as sf
 from pynput import keyboard
 
 from ui_server import UIServer
+
+try:  # Notetaker's own window; falls back to a browser window if WebKit isn't available
+    from native_window import NativeWindow
+except Exception as _e:  # pragma: no cover
+    NativeWindow = None
+    print("Native window unavailable, using the browser:", _e)
 
 APP_DIR = Path(__file__).resolve().parent
 FROZEN = getattr(sys, "frozen", False)          # True inside Notetaker.app
@@ -751,6 +758,8 @@ class NotetakerApp(rumps.App):
         self.focus_meeting = ""   # meetings window jumps to this when set
         self.reopen_requested = False
         self.started_up = False
+        self.window_request = None   # set from any thread; shown on the main thread
+        self.native = None
         self.lock = threading.Lock()
 
         self.hk_label = hotkey_label(self.cfg["HOTKEY"])
@@ -774,9 +783,9 @@ class NotetakerApp(rumps.App):
         self.hotkey_listener = start_hotkey(self.cfg["HOTKEY"], self.request_toggle)
 
         if not (self.cfg["GROQ_API_KEY"] or self.cfg["OPENAI_API_KEY"]):
-            self.ui.open_window("settings")  # first run: ask for keys
+            self.request_window("settings")  # first run: ask for keys
         elif not launched_at_login():
-            self.ui.open_window()            # opened by you: show the home page
+            self.request_window("")          # opened by you: show the home page
         threading.Thread(target=self._cleanup_loop, daemon=True).start()
 
     # ---- settings (called from the meetings window)
@@ -964,6 +973,9 @@ class NotetakerApp(rumps.App):
         if self.reopen_requested:
             self.reopen_requested = False
             self.show_meetings()
+        if self.window_request is not None:
+            view, self.window_request = self.window_request, None
+            self._show_window(view)
         if self.toggle_requested:
             self.toggle_requested = False
             self.toggle()
@@ -1063,8 +1075,8 @@ class NotetakerApp(rumps.App):
 
             notify("Notetaker", f"Notes ready: {title}")
             self.focus_meeting = final_path.name
-            if not self.ui.window_open():
-                self.ui.open_window(final_path.name)
+            if not self.window_visible():
+                self.request_window(final_path.name)
             self.status = "Ready"
         except Exception as e:
             self.status = "Last job failed – audio kept"
@@ -1074,10 +1086,37 @@ class NotetakerApp(rumps.App):
                 self.busy -= 1
 
     def show_meetings(self, _=None):
-        self.ui.open_window()
+        self.request_window("")
 
     def show_settings(self, _=None):
-        self.ui.open_window("settings")
+        self.request_window("settings")
+
+    # ---- the Meetings window
+    def request_window(self, view=""):
+        """Safe from any thread: the window is shown on the next tick (main thread)."""
+        self.window_request = view
+
+    def window_visible(self):
+        if self.native is not None:
+            return self.native.visible()
+        return self.ui.window_open()
+
+    def _show_window(self, view):
+        if NativeWindow is None:
+            self.ui.open_window(view)
+            return
+        try:
+            if self.native is None:
+                self.native = NativeWindow()
+                self.native.show(self.ui.url + ("#" + quote(view) if view else ""))
+            else:
+                self.focus_meeting = view or "home"   # the page switches to it
+                self.native.show(self.ui.url)
+        except Exception as e:
+            print("Native window failed, using the browser:", e)
+            self.native = None
+            globals()["NativeWindow"] = None
+            self.ui.open_window(view)
 
     def open_folder(self, _):
         subprocess.Popen(["open", str(self.notes_dir)])
