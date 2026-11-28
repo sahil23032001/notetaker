@@ -1,0 +1,40 @@
+# Builds Notetaker.dmg on GitHub's Mac machines.
+# Actions tab → "Build Mac app" → Run workflow. Download "Notetaker-dmg" when it finishes.
+name: Build Mac app
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    runs-on: macos-latest   # Apple Silicon (M1 and newer)
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the notetaker folder
+        id: find
+        run: |
+          f=$(find . -name build_dmg.command -not -path './.git/*' | head -1)
+          if [ -z "$f" ]; then echo "::error::build_dmg.command is not in the repo. Upload it."; exit 1; fi
+          dir=$(dirname "$f")
+          missing=""
+          for x in notetaker.py ui_server.py meetings.html notetaker.spec requirements.txt assets/icon.png; do
+            [ -f "$dir/$x" ] || missing="$missing $x"
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing in $dir:$missing"; exit 1; fi
+          echo "Building from: $dir"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build
+        working-directory: ${{ steps.find.outputs.dir }}
+        run: bash build_dmg.command
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Notetaker-dmg
+          path: ${{ steps.find.outputs.dir }}/Notetaker.dmg
+          if-no-files-found: error
