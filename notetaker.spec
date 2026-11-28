@@ -6,7 +6,7 @@ a = Analysis(
     pathex=["."],
     datas=[("meetings.html", ".")],
     hiddenimports=[
-        "ui_server",
+        "ui_server", "native_window", "WebKit",
         "pynput.keyboard._darwin", "pynput.mouse._darwin", "pynput._util.darwin",
         "AppKit", "Foundation", "Quartz", "objc",
     ],
@@ -37,6 +37,7 @@ app = BUNDLE(
         "NSHighResolutionCapable": True,
         "NSMicrophoneUsageDescription":
             "Notetaker records your meetings so it can write notes for you.",
+        "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},  # the window loads 127.0.0.1
         "NSAppleEventsUsageDescription":
             "Notetaker uses this only to add itself to your login items.",
     },
