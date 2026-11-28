@@ -184,6 +184,12 @@ class UIServer:
                     if os.path.exists(log):
                         subprocess.Popen(["open", "-R", log])
                     return self._json({"ok": True})
+                if u.path == "/api/open-shortcuts":
+                    subprocess.Popen(["open", "-a", "Shortcuts"])
+                    return self._json({"ok": True})
+                if u.path == "/api/open-privacy":
+                    subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"])
+                    return self._json({"ok": True})
                 if u.path == "/api/closed":   # the window was closed
                     server.last_poll = 0.0
                     return self._json({"ok": True})
