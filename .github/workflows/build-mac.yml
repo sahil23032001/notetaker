@@ -18,7 +18,7 @@ jobs:
           if [ -z "$f" ]; then echo "::error::build_dmg.command is not in the repo. Upload it."; exit 1; fi
           dir=$(dirname "$f")
           missing=""
-          for x in notetaker.py ui_server.py meetings.html notetaker.spec requirements.txt assets/icon.png; do
+          for x in notetaker.py ui_server.py native_window.py meetings.html notetaker.spec requirements.txt assets/icon.png; do
             [ -f "$dir/$x" ] || missing="$missing $x"
           done
           if [ -n "$missing" ]; then echo "::error::Missing in $dir:$missing"; exit 1; fi
