@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meetings</title>
+<style>
+:root {
+  --page: #F5F7FA;
+  --side: #EBEFF4;
+  --surface: #FFFFFF;
+  --ink: #18212C;
+  --muted: #5F6B7A;
+  --line: #D9DFE7;
+  --accent: #2C5A86;
+  --accent-soft: #DCE7F2;
+  --rec: #C8372B;
+  --rec-soft: #F7E1DE;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --serif: Charter, "Iowan Old Style", Georgia, serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #161B22; --side: #1C232C; --surface: #1F2731; --ink: #E6EAF0;
+    --muted: #96A1AF; --line: #2E3946; --accent: #8DB4DA; --accent-soft: #263749;
+    --rec: #F0695C; --rec-soft: #3A2423; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: var(--sans); background: var(--page); color: var(--ink);
+  display: grid; grid-template-columns: 330px 1fr; font-size: 14px; }
+button { font: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* sidebar */
+aside { background: var(--side); border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; min-height: 0; }
+.top { padding: 18px 16px 12px; display: grid; gap: 12px; }
+#rec { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink);
+  text-align: left; }
+#rec .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--rec); flex: none; }
+#rec .lbl { font-weight: 600; }
+#rec .sub { color: var(--muted); font-size: 12px; margin-left: auto; }
+#rec.on { background: var(--rec-soft); border-color: var(--rec); }
+#rec.on .dot { border-radius: 3px; animation: pulse 1.4s ease-in-out infinite; }
+#rec.on .sub { color: var(--rec); font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 600; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #rec.on .dot { animation: none; } }
+#search { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font: inherit; }
+#list { overflow-y: auto; flex: 1; padding: 0 8px 16px; }
+.day { font-size: 12px; font-weight: 600; color: var(--muted); padding: 14px 8px 6px; }
+.item { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--ink);
+  padding: 10px 10px; border-radius: 8px; }
+.item:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.item.sel { background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); }
+.item .t { font-weight: 600; line-height: 1.3; }
+.item .m { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.item .s { color: var(--muted); font-size: 12.5px; margin-top: 4px; line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pending { margin: 6px 8px 0; padding: 10px; border: 1px dashed var(--line); border-radius: 8px;
+  color: var(--muted); font-size: 13px; }
+.empty-list { color: var(--muted); padding: 20px 10px; line-height: 1.5; }
+
+/* main */
+main { overflow-y: auto; min-width: 0; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 36px 40px 80px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+.when { color: var(--muted); }
+.bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 18px 0 8px; }
+.btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  padding: 6px 12px; border-radius: 7px; font-size: 13px; }
+.btn:hover { border-color: var(--accent); }
+audio { width: 100%; margin: 10px 0 4px; }
+.tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: 20px 0 0; }
+.tab { border: 0; background: none; color: var(--muted); padding: 10px 0; font-weight: 600;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab[aria-selected="true"] { color: var(--ink); border-color: var(--accent); }
+.doc { font-family: var(--serif); font-size: 16.5px; line-height: 1.65; padding-top: 8px; }
+.doc h2 { font-family: var(--sans); font-size: 15px; margin: 28px 0 8px; color: var(--accent); }
+.doc h3 { font-family: var(--sans); font-size: 14px; margin: 20px 0 6px; }
+.doc p { margin: 0 0 12px; }
+.doc ul { margin: 0 0 12px; padding-left: 22px; }
+.doc li { margin: 4px 0; }
+.doc li.task { list-style: none; margin-left: -22px; display: flex; gap: 10px; align-items: baseline; }
+.doc li.task input { transform: translateY(1px); accent-color: var(--accent); }
+.doc blockquote { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--rec);
+  background: var(--rec-soft); font-family: var(--sans); font-size: 14px; }
+.doc code { font-size: 14px; background: var(--accent-soft); padding: 1px 4px; border-radius: 4px; }
+.transcript p { margin: 0 0 14px; }
+.blank { height: 100%; display: grid; place-items: center; text-align: center; color: var(--muted);
+  padding: 40px; line-height: 1.6; }
+.blank strong { color: var(--ink); font-size: 18px; display: block; margin-bottom: 6px; }
+kbd { font-family: var(--sans); border: 1px solid var(--line); border-bottom-width: 2px;
+  border-radius: 5px; padding: 1px 6px; background: var(--surface); color: var(--ink); }
+.foot { border-top: 1px solid var(--line); padding: 8px; }
+.foot button { width: 100%; text-align: left; border: 0; background: none; color: var(--muted);
+  padding: 9px 10px; border-radius: 8px; }
+.foot button:hover, .foot button.sel { background: var(--surface); color: var(--ink); }
+.form { display: grid; gap: 22px; margin-top: 24px; }
+.field label { display: block; font-weight: 600; margin-bottom: 4px; }
+.field .help { color: var(--muted); font-size: 13px; margin: 0 0 8px; line-height: 1.45; }
+.field input[type=text], .field input[type=password], .field textarea, .field select {
+  width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font: inherit; }
+.field textarea { min-height: 76px; resize: vertical; line-height: 1.45; }
+.field .row { display: flex; gap: 8px; align-items: center; }
+.field .row input { flex: 1; }
+.chk { display: flex; gap: 10px; align-items: flex-start; }
+.chk input { margin-top: 3px; accent-color: var(--accent); }
+.badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent);
+  white-space: nowrap; }
+.badge.bad { background: var(--rec-soft); color: var(--rec); }
+.badge.good { background: #DDF0E3; color: #1F6B3A; }
+@media (prefers-color-scheme: dark) { .badge.good { background: #1F3A2A; color: #8FD3A6; } }
+.primary { background: var(--accent); color: #fff; border: 0; padding: 9px 18px; border-radius: 8px; font-weight: 600; }
+.err { color: var(--rec); font-size: 13px; }
+.sec { font-size: 17px; margin: 0 0 4px; }
+section { display: grid; gap: 0; }
+.keys { display: grid; gap: 14px; margin: 10px 0 14px; }
+.keyrow { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.keyhead { display: flex; gap: 8px; align-items: center; margin-bottom: 2px; flex-wrap: wrap; }
+.keyname { font-weight: 600; margin-right: 2px; }
+.keyrow .help { margin: 2px 0 8px; }
+.keyrow .row { display: flex; gap: 8px; }
+.keyrow .row input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line);
+  background: var(--page); color: var(--ink); font: inherit; }
+.keyrow .err { margin: 6px 0 0; }
+.keyrow .err:empty { display: none; }
+.badge.paid { background: var(--side); color: var(--muted); }
+.badge.st { margin-left: auto; }
+.intro { background: var(--accent-soft); border-radius: 10px; padding: 14px 16px; line-height: 1.55; margin-top: 18px; }
+.intro ol { margin: 6px 0 0; padding-left: 20px; }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink);
+  color: var(--page); padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0;
+  transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+@media (max-width: 760px) {
+  body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  aside { max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  .wrap { padding: 24px 20px 60px; }
+}
+</style>
+</head>
+<body>
+<aside>
+  <div class="top">
+    <button id="rec" aria-live="polite"><span class="dot"></span><span class="lbl">Start recording</span><span class="sub"></span></button>
+    <input id="search" type="search" placeholder="Search meetings, names, EMD, NIT no…" aria-label="Search meetings">
+  </div>
+  <div id="pending"></div>
+  <nav id="list" aria-label="Meetings"></nav>
+  <div class="foot"><button id="settingsBtn">Settings</button></div>
+</aside>
+<main id="main"><div class="blank"><div><strong>Pick a meeting</strong>Your notes, transcript and recording show here.</div></div></main>
+<div class="toast" id="toast"></div>
+
+<script>
+const T = new URLSearchParams(location.search).get("t") || "";
+const api = (p, opt = {}) => fetch(p, { ...opt, headers: { "X-Token": T } }).then(r => r.json());
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let meetings = [], selected = null, current = null, lastBusy = 0, hotkey = "⌃⌥R";
+
+function inline(s) {
+  return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<em>$2</em>")
+    .replace(/`(.+?)`/g, "<code>$1</code>");
+}
+function md(src) {
+  const out = []; let list = false;
+  const close = () => { if (list) { out.push("</ul>"); list = false; } };
+  for (const raw of src.split("\n")) {
+    const l = raw.trimEnd();
+    let m;
+    if (!l.trim()) { close(); continue; }
+    if ((m = l.match(/^###\s+(.*)/))) { close(); out.push(`<h3>${inline(m[1])}</h3>`); }
+    else if ((m = l.match(/^##\s+(.*)/))) { close(); out.push(`<h2>${inline(m[1])}</h2>`); }
+    else if ((m = l.match(/^#\s+(.*)/))) { close(); out.push(`<h2>${inline(m[1])}</h2>`); }
+    else if (/^-{3,}$/.test(l)) { close(); out.push("<hr>"); }
+    else if ((m = l.match(/^>\s?(.*)/))) { close(); out.push(`<blockquote>${inline(m[1])}</blockquote>`); }
+    else if ((m = l.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)/))) {
+      if (!list) { out.push("<ul>"); list = true; }
+      out.push(`<li class="task"><input type="checkbox" disabled ${m[1] !== " " ? "checked" : ""}><span>${inline(m[2])}</span></li>`);
+    }
+    else if ((m = l.match(/^\s*[-*]\s+(.*)/))) {
+      if (!list) { out.push("<ul>"); list = true; }
+      out.push(`<li>${inline(m[1])}</li>`);
+    }
+    else { close(); out.push(`<p>${inline(l)}</p>`); }
+  }
+  close();
+  return out.join("");
+}
+
+function dayLabel(d) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const dt = new Date(d + "T00:00:00");
+  const diff = Math.round((today - dt) / 864e5);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return dt.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short", year: dt.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+
+function renderList() {
+  const el = $("#list");
+  if (!meetings.length) {
+    el.innerHTML = $("#search").value
+      ? `<div class="empty-list">No meetings match “${esc($("#search").value)}”.</div>`
+      : `<div class="empty-list">No meetings yet. Press <kbd>${hotkey}</kbd> or Start recording when your next meeting begins.</div>`;
+    return;
+  }
+  let html = "", day = "";
+  for (const m of meetings) {
+    if (m.date !== day) { day = m.date; html += `<div class="day">${dayLabel(day)}</div>`; }
+    const tasks = m.open_actions ? `, ${m.open_actions} action item${m.open_actions > 1 ? "s" : ""}` : "";
+    html += `<button class="item${m.id === selected ? " sel" : ""}" data-id="${esc(m.id)}">
+      <div class="t">${esc(m.title)}</div>
+      <div class="m">${esc(m.time)}${tasks}</div>
+      <div class="s">${esc(m.snippet)}</div></button>`;
+  }
+  el.innerHTML = html;
+}
+
+async function loadList() {
+  const q = $("#search").value.trim();
+  meetings = await api("/api/meetings?q=" + encodeURIComponent(q));
+  renderList();
+  if (!selected && meetings.length && !q && !location.hash) open(meetings[0].id);
+}
+
+async function open(id) {
+  selected = id; renderList();
+  $("#settingsBtn").classList.remove("sel");
+  history.replaceState(null, "", "#" + encodeURIComponent(id));
+  const m = await api("/api/meeting/" + encodeURIComponent(id));
+  if (m.error) return;
+  current = m;
+  const audio = m.audio ? `<audio controls preload="metadata" src="/audio/${encodeURIComponent(m.audio)}?t=${T}"></audio>` : "";
+  $("#main").innerHTML = `<div class="wrap">
+    <h1>${esc(m.title)}</h1>
+    <div class="when">${esc(m.when || m.date)}</div>
+    <div class="bar">
+      <button class="btn" id="copy">Copy notes</button>
+      <button class="btn" id="reveal">Show in Finder</button>
+      <button class="btn" id="openfile">Open file</button>
+    </div>
+    ${audio}
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-tab="notes">Notes</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="transcript">Transcript</button>
+    </div>
+    <div id="pane" class="doc"></div></div>`;
+  showTab("notes");
+  $("#main").scrollTop = 0;
+}
+
+function showTab(which) {
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.tab === which));
+  const pane = $("#pane");
+  if (which === "notes") {
+    pane.className = "doc";
+    pane.innerHTML = current.notes ? md(current.notes) : "<p>No notes were written for this meeting. The transcript is in the next tab.</p>";
+  } else {
+    pane.className = "doc transcript";
+    pane.innerHTML = current.transcript
+      ? current.transcript.split(/\n\s*\n/).map(p => `<p>${esc(p)}</p>`).join("")
+      : "<p>No transcript saved.</p>";
+  }
+}
+
+const KEYS = [
+  { id: "groq", name: "Groq", free: true, use: "Turns recordings into text. Can also write notes.",
+    where: "console.groq.com → API Keys → Create API Key", prefix: "gsk_" },
+  { id: "gemini", name: "Google Gemini", free: true, use: "Writes the meeting notes.",
+    where: "aistudio.google.com → Get API key → Create API key", prefix: "AIza" },
+  { id: "openai", name: "OpenAI", free: false, use: "Optional. Turns recordings into text or writes notes.",
+    where: "platform.openai.com → API keys → Create new secret key", prefix: "sk-" },
+  { id: "claude", name: "Claude (Anthropic)", free: false, use: "Optional. Writes the meeting notes.",
+    where: "platform.claude.com → Settings → API keys → Create key", prefix: "sk-ant-" },
+];
+const NOTE_WRITERS = [
+  ["gemini,groq,claude,openai", "Gemini, then Groq if Gemini is unavailable"],
+  ["groq", "Groq only"],
+  ["claude,gemini,groq", "Claude, then Gemini, then Groq"],
+  ["openai,gemini,groq", "OpenAI, then Gemini, then Groq"],
+];
+const TRANSCRIBERS = [["groq,openai", "Groq, then OpenAI if Groq is unavailable"], ["openai,groq", "OpenAI, then Groq"]];
+let settings = {};
+
+function keyRow(k) {
+  const saved = settings[k.id + "_key"];
+  return `<div class="keyrow" data-key="${k.id}">
+    <div class="keyhead"><span class="keyname">${k.name}</span>
+      <span class="badge ${k.free ? "" : "paid"}">${k.free ? "free" : "paid"}</span>
+      <span class="badge st" id="${k.id}_st">${saved ? "saved " + esc(saved) : "not added"}</span></div>
+    <p class="help">${k.use} Get it at ${k.where}.</p>
+    <div class="row">
+      <input id="${k.id}_in" type="password" autocomplete="off" spellcheck="false"
+        placeholder="${saved ? "Paste a new key to replace the saved one" : "Paste your " + k.name + " key"}">
+      <button class="btn" data-act="show" data-key="${k.id}">Show</button>
+      ${saved ? `<button class="btn" data-act="remove" data-key="${k.id}">Remove</button>` : ""}
+    </div>
+    <p class="err" id="${k.id}_warn"></p></div>`;
+}
+
+async function openSettings() {
+  selected = null; renderList();
+  $("#settingsBtn").classList.add("sel");
+  settings = await api("/api/settings");
+  const first = !settings.groq_key && !settings.openai_key;
+  const opts = (list, val) => list.map(([v, l]) => `<option value="${v}" ${v === val ? "selected" : ""}>${l}</option>`).join("");
+  const noteVal = NOTE_WRITERS.some(o => o[0] === settings.summary_order) ? settings.summary_order : NOTE_WRITERS[0][0];
+  $("#main").innerHTML = `<div class="wrap">
+    <h1>Settings</h1>
+    ${first ? `<div class="intro"><strong>Add two free keys and you’re ready:</strong> Groq and Google Gemini.
+      Paste them below, then press Save settings.</div>` : ""}
+    <div class="form">
+      <section><h2 class="sec">API keys</h2>
+        <p class="help">Keys are stored only on this Mac, in a file only your user can read.</p>
+        <div class="keys">${KEYS.map(keyRow).join("")}</div>
+        <button class="btn" id="check" style="justify-self:start">Check saved keys</button></section>
+
+      <section><h2 class="sec">Which service does what</h2>
+      <div class="field"><label for="torder">Turns recordings into text</label>
+        <select id="torder">${opts(TRANSCRIBERS, settings.transcribe_order)}</select></div>
+      <div class="field" style="margin-top:16px"><label for="order">Writes the notes</label>
+        <p class="help">If one isn’t available or has no key, the next one is used. On Gemini’s free tier Google may use what you send to improve its products; choose Groq only for confidential meetings such as bid evaluation.</p>
+        <select id="order">${opts(NOTE_WRITERS, noteVal)}</select>
+        <p class="err" id="order_warn"></p></div></section>
+
+      <section><h2 class="sec">Recording</h2>
+      <div class="field"><label for="hotkey">Shortcut</label>
+        <p class="help">Modifiers ctrl, alt, cmd, shift plus one letter. Example: ctrl+alt+r</p>
+        <input id="hotkey" type="text" spellcheck="false" value="${esc(settings.hotkey)}"></div>
+      <div class="field" style="margin-top:16px"><label for="notes">Notes folder</label>
+        <input id="notes" type="text" spellcheck="false" value="${esc(settings.notes_dir)}"></div>
+      <div class="field" style="margin-top:16px"><label for="context">Words to spell correctly</label>
+        <p class="help">Names, places and terms that come up in your meetings. This helps the transcription.</p>
+        <textarea id="context">${esc(settings.context)}</textarea></div>
+      <div class="field chk" style="margin-top:16px"><input id="keep" type="checkbox" ${settings.keep_audio ? "checked" : ""}>
+        <label for="keep" style="font-weight:400">Keep recordings after notes are written (needed to play them back here)</label></div></section>
+
+      <div class="row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button class="primary" id="save">Save settings</button>
+        <button class="btn" id="log">Show log</button>
+        <span class="err" id="err" role="alert"></span></div>
+    </div></div>`;
+  history.replaceState(null, "", "#settings");
+  warnOrder();
+}
+
+function hasKey(id) { return !!settings[id + "_key"] || !!($(`#${id}_in`) && $(`#${id}_in`).value.trim()); }
+
+function warnOrder() {
+  const first = $("#order").value.split(",")[0];
+  const k = KEYS.find(x => x.id === first);
+  $("#order_warn").textContent = hasKey(first) ? "" : `Add a ${k.name} key above, or the next service in the list will be used.`;
+  const t = $("#torder").value.split(",");
+  if (!t.some(hasKey)) $("#order_warn").textContent += " Add a Groq or OpenAI key to turn recordings into text.";
+}
+
+async function checkKeys() {
+  for (const k of KEYS) { const el = $(`#${k.id}_st`); el.className = "badge st"; el.textContent = "checking…"; }
+  const r = await api("/api/check-keys", { method: "POST" });
+  for (const k of KEYS) {
+    const el = $(`#${k.id}_st`), v = r[k.id];
+    el.textContent = v === "ok" ? "working" : v === "missing" ? "not added" : v;
+    el.className = "badge st " + (v === "ok" ? "good" : v === "missing" ? "" : "bad");
+  }
+}
+
+async function saveSettings(extra = {}) {
+  $("#err").textContent = "";
+  const body = {
+    summary_order: $("#order").value, transcribe_order: $("#torder").value,
+    hotkey: $("#hotkey").value, notes_dir: $("#notes").value, context: $("#context").value,
+    keep_audio: $("#keep").checked, ...extra,
+  };
+  let typed = false;
+  for (const k of KEYS) { const v = $(`#${k.id}_in`).value.trim(); if (v) { body[k.id + "_key"] = v; typed = true; } }
+  const r = await fetch("/api/settings", { method: "POST", headers: { "X-Token": T, "Content-Type": "application/json" },
+    body: JSON.stringify(body) }).then(r => r.json());
+  if (!r.ok) { $("#err").textContent = r.error; return; }
+  toast(extra.removed ? `${extra.removed} key removed` : "Settings saved");
+  await openSettings();
+  if (typed) checkKeys();
+  loadList();
+}
+
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+async function poll() {
+  try {
+    const s = await api("/api/status");
+    hotkey = s.hotkey || hotkey;
+    if (s.focus) {
+      if (s.focus === "settings") openSettings();
+      else { await loadList(); open(s.focus); }
+      window.focus();
+    }
+    const b = $("#rec");
+    b.classList.toggle("on", s.recording);
+    b.querySelector(".lbl").textContent = s.recording ? "Stop recording" : "Start recording";
+    b.querySelector(".sub").textContent = s.recording
+      ? `${String(Math.floor(s.elapsed / 60)).padStart(2, "0")}:${String(s.elapsed % 60).padStart(2, "0")}`
+      : hotkey;
+    $("#pending").innerHTML = s.busy ? `<div class="pending">Writing notes for your last meeting. ${esc(s.status)}</div>` : "";
+    if (lastBusy && !s.busy) { await loadList(); toast("New meeting notes are ready"); }
+    lastBusy = s.busy;
+  } catch (e) {
+    $("#pending").innerHTML = `<div class="pending">Notetaker isn’t running. Start it with start.command, then reload this window.</div>`;
+  }
+}
+
+$("#settingsBtn").onclick = openSettings;
+$("#rec").onclick = async () => { await api("/api/toggle", { method: "POST" }); setTimeout(poll, 700); };
+$("#list").onclick = e => { const b = e.target.closest(".item"); if (b) open(b.dataset.id); };
+let st; $("#search").oninput = () => { clearTimeout(st); st = setTimeout(loadList, 200); };
+$("#main").addEventListener("input", e => {
+  const m = e.target.id && e.target.id.match(/^(\w+)_in$/);
+  if (m) {
+    const k = KEYS.find(x => x.id === m[1]), v = e.target.value.trim().replace(/^.*?=/, "");
+    $(`#${k.id}_warn`).textContent = v && !v.startsWith(k.prefix)
+      ? `${k.name} keys usually start with “${k.prefix}”. Check you copied the right key.` : "";
+  }
+  if ($("#order")) warnOrder();
+});
+$("#main").addEventListener("change", e => { if (e.target.matches("select")) warnOrder(); });
+$("#main").addEventListener("click", async e => {
+  if (e.target.matches(".tab")) showTab(e.target.dataset.tab);
+  if (e.target.id === "save") saveSettings();
+  const act = e.target.dataset.act, kid = e.target.dataset.key;
+  if (act === "show") {
+    const inp = $(`#${kid}_in`); inp.type = inp.type === "password" ? "text" : "password";
+    e.target.textContent = inp.type === "password" ? "Show" : "Hide";
+  }
+  if (act === "remove") {
+    const k = KEYS.find(x => x.id === kid);
+    if (confirm(`Remove the saved ${k.name} key from this Mac?`)) saveSettings({ [kid + "_remove"]: true, removed: k.name });
+  }
+  if (e.target.id === "check") checkKeys();
+  if (e.target.id === "log") api("/api/open-log", { method: "POST" });
+  if (e.target.id === "copy") {
+    await navigator.clipboard.writeText(`${current.title}\n${current.when}\n\n${current.notes}`);
+    toast("Notes copied");
+  }
+  if (e.target.id === "reveal") api("/api/reveal/" + encodeURIComponent(current.id), { method: "POST" });
+  if (e.target.id === "openfile") api("/api/open/" + encodeURIComponent(current.id), { method: "POST" });
+});
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "f") { e.preventDefault(); $("#search").focus(); }
+  if (e.target.closest("input, textarea, select") || !meetings.length || !selected) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const i = meetings.findIndex(m => m.id === selected);
+    const n = meetings[Math.max(0, Math.min(meetings.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+    if (n) open(n.id);
+  }
+});
+
+(async () => {
+  const h = decodeURIComponent(location.hash.slice(1));
+  await loadList();
+  if (h === "settings") openSettings();
+  else if (h) open(h);
+  else if (!selected && meetings.length) open(meetings[0].id);
+  poll(); setInterval(poll, 1000);
+})();
+</script>
+</body>
+</html>
