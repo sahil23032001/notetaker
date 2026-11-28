@@ -3,3 +3,4 @@ sounddevice
 soundfile
 pynput
 requests
+pyobjc-framework-WebKit
