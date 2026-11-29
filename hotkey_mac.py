@@ -30,6 +30,8 @@ _HANDLER = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p, ct
 
 _carbon.GetApplicationEventTarget.restype = ctypes.c_void_p
 _carbon.GetApplicationEventTarget.argtypes = []
+_carbon.GetEventDispatcherTarget.restype = ctypes.c_void_p
+_carbon.GetEventDispatcherTarget.argtypes = []
 _carbon.InstallEventHandler.restype = ctypes.c_int32
 _carbon.InstallEventHandler.argtypes = [ctypes.c_void_p, _HANDLER, ctypes.c_uint32,
                                         ctypes.POINTER(_EventTypeSpec), ctypes.c_void_p,
@@ -52,7 +54,8 @@ class CarbonHotkey:
         self._registered = False
 
         def on_event(call_ref, event_ref, user_data):
-            if time.time() - self._last > 0.8:   # ignore accidental double presses
+            print("Shortcut pressed")
+            if time.time() - self._last > 0.8:   # ignore accidental double presses / second channel
                 self._last = time.time()
                 try:
                     self._callback()
@@ -61,12 +64,16 @@ class CarbonHotkey:
             return 0
 
         self._handler = _HANDLER(on_event)   # keep a reference so it isn't garbage-collected
-        spec = _EventTypeSpec(_fourcc("keyb"), 5)   # kEventHotKeyPressed
-        handler_ref = ctypes.c_void_p()
-        err = _carbon.InstallEventHandler(_carbon.GetApplicationEventTarget(), self._handler,
-                                          1, ctypes.byref(spec), None, ctypes.byref(handler_ref))
-        if err != 0:
-            raise RuntimeError(f"could not install shortcut handler (error {err})")
+        self._spec = _EventTypeSpec(_fourcc("keyb"), 5)   # kEventHotKeyPressed
+        # Listen on both channels macOS may deliver shortcuts through in a Cocoa app.
+        installed = 0
+        for target in (_carbon.GetEventDispatcherTarget(), _carbon.GetApplicationEventTarget()):
+            ref = ctypes.c_void_p()
+            if _carbon.InstallEventHandler(target, self._handler, 1, ctypes.byref(self._spec),
+                                           None, ctypes.byref(ref)) == 0:
+                installed += 1
+        if not installed:
+            raise RuntimeError("could not install shortcut handler")
 
     def register(self, spec, keycodes):
         """spec like 'ctrl+alt+r'. Returns None on success, or a message saying why not."""
@@ -78,7 +85,7 @@ class CarbonHotkey:
             return "unknown key"
         hk_id = _EventHotKeyID(_fourcc("NTkr"), 1)
         err = _carbon.RegisterEventHotKey(keycodes[keys[0]], mods, hk_id,
-                                          _carbon.GetApplicationEventTarget(), 0,
+                                          _carbon.GetEventDispatcherTarget(), 0,
                                           ctypes.byref(self._ref))
         if err == EVENT_HOTKEY_EXISTS:
             return "taken"
