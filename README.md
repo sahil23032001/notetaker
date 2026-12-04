@@ -7,6 +7,16 @@ structured meeting notes: summary, decisions, action items with owners, and ever
 
 Free to run. Your notes stay on your Mac. Works with English, Hindi and Marathi in the same meeting.
 
+## ⬇️ Download
+
+**[Download Notetaker.dmg](https://github.com/sahil23032001/notetaker/releases/latest/download/Notetaker.dmg)** (Apple Silicon Macs, M1 and newer)
+
+1. Open **Notetaker.dmg** and drag **Notetaker** into **Applications**.
+2. Open it. If macOS says it can't verify the app, go to System Settings → Privacy & Security and click **Open Anyway**.
+3. Add your API keys and allow permissions ([setup steps](#then-either-way)).
+
+On an Intel Mac, [build it yourself](#option-b-build-it-on-your-own-mac).
+
 ---
 
 ## Why I built this
@@ -110,14 +120,10 @@ You can also add several keys for the same provider as backups.
 ## Install (once, about 3 minutes)
 
 ### Option A: download the ready-made app (no Python needed)
-The DMG is built automatically by **GitHub Actions** on GitHub's Mac machines.
+1. [Download Notetaker.dmg](https://github.com/sahil23032001/notetaker/releases/latest/download/Notetaker.dmg) from the latest release.
+2. Open it and drag **Notetaker** into **Applications**.
 
-1. Open the **Actions** tab → **Build Mac app** → pick the latest green run.
-   (To make a fresh build: **Run workflow**, or push a tag like `v1.0`.)
-2. Under **Artifacts**, download **Notetaker-dmg** (you need to be signed in to GitHub). Unzip it to get **Notetaker.dmg**.
-3. Open **Notetaker.dmg** and drag **Notetaker** into **Applications**.
-
-The Actions build is for Apple Silicon Macs (M1 and newer). On an Intel Mac, use Option B.
+The ready-made app is for Apple Silicon Macs (M1 and newer). On an Intel Mac, use Option B.
 
 ### Option B: build it on your own Mac
 1. Download this repo (**Code → Download ZIP**) and unzip it anywhere, or `git clone` it.
@@ -199,7 +205,8 @@ The DMG is built for the type of Mac it was built on (Apple Silicon or Intel).
 ## For developers
 - Run without building: `setup.command` once, then `start.command`. Settings from `config.env` in this folder are used.
 - Build in CI: `.github/workflows/build-mac.yml` builds the DMG on GitHub's Macs whenever you
-  run it by hand (Actions → *Build Mac app* → Run workflow) or push a `v*` tag. Download *Notetaker-dmg* from the run.
+  run it by hand (Actions → *Build Mac app* → Run workflow; download *Notetaker-dmg* from the run) or push a `v*` tag,
+  which also publishes the DMG as a GitHub Release.
 - Change the notes format: edit `SUMMARY_PROMPT` in `notetaker.py`.
 
 ## Roadmap ideas
